@@ -167,7 +167,14 @@ section.on{display:block}
         <div class="field"><label for="f-hours" data-i18n="hours"></label><input type="number" id="f-hours" inputmode="decimal" min="0" step="0.5" value="8"></div>
       </div>
       <div class="field"><label for="f-zone" data-i18n="zone"></label><select id="f-zone"></select></div>
-      <div class="field"><label for="f-cash" data-i18n="cash"></label><input type="number" id="f-cash" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+      <div class="field">
+        <div class="seg" id="cash-mode">
+          <button data-cm="total"></button>
+          <button data-cm="kept"></button>
+        </div>
+      </div>
+      <div class="field" id="cash-field"><label for="f-cash" data-i18n="cash"></label><input type="number" id="f-cash" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
+      <div class="field" id="kept-field" style="display:none"><label for="f-kept" data-i18n="keptLbl"></label><input type="number" id="f-kept" inputmode="decimal" min="0" step="0.01" placeholder="0.00"></div>
       <div class="field">
         <label for="f-shared" data-i18n="shared"></label>
         <input type="number" id="f-shared" inputmode="decimal" min="0" step="0.01" placeholder="0.00">
@@ -268,7 +275,7 @@ section.on{display:block}
       <button class="btn secondary" id="btn-demo" style="margin-bottom:10px"></button>
       <button class="btn danger" id="btn-clear"></button>
     </div>
-    <div class="hint" style="text-align:center;margin:4px 0 16px" id="ver">Tips Tracker · beta 1</div>
+    <div class="hint" style="text-align:center;margin:4px 0 16px" id="ver">Tips Tracker · beta 2</div>
   </section>
 </div>
 
@@ -306,6 +313,8 @@ en:{
   date:'Date', hours:'Hours', zone:'Zone', cash:'Cash tips', shared:'Shared with bussers',
   prepaid:'Prepaid (card) tips', note:'Note',
   shareHint:p=>`${p}% of cash — adjust if needed`,
+  cashModeTotal:'Total cash', cashModeKept:'On hands',
+  keptLbl:'Cash left on hands (yours)', totalCash:'Total cash (auto)',
   youKeep:'Cash you keep', plusCard:'+ card tips', wageEst:'Wage (est.)', dayTotal:'Day total',
   save:'Save', update:'Update', cancel:'Cancel', delete:'Delete', confirmDelete:'Tap again to delete',
   history:'History', stats:'Statistics', settings:'Settings',
@@ -333,6 +342,8 @@ ru:{
   date:'Дата', hours:'Часы', zone:'Зона', cash:'Чаевые наличными', shared:'Доля бассеров',
   prepaid:'Чаевые на карту', note:'Заметка',
   shareHint:p=>`${p}% от наличных — можно изменить`,
+  cashModeTotal:'Всего наличных', cashModeKept:'На руках',
+  keptLbl:'Наличные на руках (себе)', totalCash:'Всего наличных (расчёт)',
   youKeep:'Наличные себе', plusCard:'+ на карту', wageEst:'Зарплата (примерно)', dayTotal:'Итого за день',
   save:'Сохранить', update:'Обновить', cancel:'Отмена', delete:'Удалить', confirmDelete:'Нажмите ещё раз',
   history:'История', stats:'Статистика', settings:'Настройки',
@@ -436,6 +447,13 @@ function fillZoneSelect(){
   });
   if(S.settings.lastZone && zoneById(S.settings.lastZone)) sel.value=S.settings.lastZone;
 }
+function cashMode(){return S.settings.cashMode==='kept'?'kept':'total';}
+function applyCashMode(){
+  const m=cashMode();
+  $$('#cash-mode button').forEach(b=>b.classList.toggle('on',b.dataset.cm===m));
+  $('#cash-field').style.display=m==='total'?'block':'none';
+  $('#kept-field').style.display=m==='kept'?'block':'none';
+}
 function renderFormMeta(){
   $('#form-title').textContent=editingId?t('formEdit'):t('formNew');
   $('#f-save').textContent=editingId?t('update'):t('save');
@@ -443,6 +461,9 @@ function renderFormMeta(){
   $('#f-delete').textContent=t('delete');
   $('#f-cancel').textContent=t('cancel');
   $('#share-hint').textContent=DICT[S.settings.lang].shareHint(S.settings.sharePct);
+  const mb=$$('#cash-mode button');
+  mb[0].textContent=t('cashModeTotal'); mb[1].textContent=t('cashModeKept');
+  applyCashMode();
   fillZoneSelect();
   updateCalc();
 }
@@ -450,24 +471,53 @@ function resetForm(){
   editingId=null; shareTouched=false;
   $('#f-date').value=todayISO();
   $('#f-hours').value=8;
-  $('#f-cash').value=''; $('#f-shared').value=''; $('#f-prepaid').value=''; $('#f-note').value='';
+  $('#f-cash').value=''; $('#f-kept').value=''; $('#f-shared').value=''; $('#f-prepaid').value=''; $('#f-note').value='';
   fillZoneSelect(); renderFormMeta();
 }
+/* current cash numbers, whichever entry mode is active */
+function cashNumbers(){
+  const shared=+$('#f-shared').value||0;
+  if(cashMode()==='kept'){
+    const keep=+$('#f-kept').value||0;
+    return {cash:r2(keep+shared), shared, keep:r2(keep)};
+  }
+  const cash=+$('#f-cash').value||0;
+  return {cash:r2(cash), shared, keep:r2(cash-shared)};
+}
 function updateCalc(){
-  const cash=+$('#f-cash').value||0, shared=+$('#f-shared').value||0, prepaid=+$('#f-prepaid').value||0;
+  const {cash,keep}=cashNumbers();
+  const prepaid=+$('#f-prepaid').value||0;
   const hours=+$('#f-hours').value||0, rate=+S.settings.rate||0;
-  const keep=r2(cash-shared);
-  $('#c-keep').textContent=fmt$(keep);
+  const kRow=$('#c-keep').previousElementSibling;
+  if(cashMode()==='kept'){kRow.textContent=t('totalCash');$('#c-keep').textContent=fmt$(cash);}
+  else{kRow.textContent=t('youKeep');$('#c-keep').textContent=fmt$(keep);}
   $('#c-card').textContent=fmt$(prepaid);
   const wrow=$('#c-wage-row');
   if(rate>0&&hours>0){wrow.style.display='flex';$('#c-wage').textContent=fmt$(r2(hours*rate));}
   else wrow.style.display='none';
   $('#c-total').textContent=fmt$(r2(keep+prepaid+(rate>0?hours*rate:0)));
 }
+$('#cash-mode').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b)return;
+  S.settings.cashMode=b.dataset.cm; save();
+  // carry values across so switching never loses input
+  const {cash,keep}=cashNumbers();
+  applyCashMode();
+  if(cashMode()==='kept'){if(cash)$('#f-kept').value=keep||'';}
+  else{if(keep)$('#f-cash').value=cash||'';}
+  updateCalc();
+});
 $('#f-cash').addEventListener('input',()=>{
   if(!shareTouched){
     const cash=+$('#f-cash').value||0;
     $('#f-shared').value=cash?r2(cash*S.settings.sharePct/100):'';
+  }
+  updateCalc();
+});
+$('#f-kept').addEventListener('input',()=>{
+  if(!shareTouched){
+    const keep=+$('#f-kept').value||0, p=+S.settings.sharePct||0;
+    $('#f-shared').value=(keep&&p<100)?r2(keep*p/(100-p)):'';
   }
   updateCalc();
 });
@@ -476,11 +526,12 @@ $('#f-shared').addEventListener('input',()=>{shareTouched=true;updateCalc();});
 
 $('#f-save').addEventListener('click',()=>{
   if(!S.zones.length){toast(t('zoneNeeded'));showTab('settings');return;}
+  const cn=cashNumbers();
   const rec={
     id:editingId||uid(),
     date:$('#f-date').value||todayISO(),
     zoneId:$('#f-zone').value,
-    cash:r2($('#f-cash').value), shared:r2($('#f-shared').value),
+    cash:cn.cash, shared:cn.shared,
     prepaid:r2($('#f-prepaid').value), hours:+$('#f-hours').value||0,
     note:$('#f-note').value.trim()
   };
@@ -502,7 +553,7 @@ function editRecord(id){
   const r=S.records.find(x=>x.id===id); if(!r)return;
   editingId=id; shareTouched=true;
   $('#f-date').value=r.date; $('#f-hours').value=r.hours||'';
-  $('#f-cash').value=r.cash||''; $('#f-shared').value=r.shared||'';
+  $('#f-cash').value=r.cash||''; $('#f-kept').value=r.cash?r2(r.cash-(r.shared||0)):''; $('#f-shared').value=r.shared||'';
   $('#f-prepaid').value=r.prepaid||''; $('#f-note').value=r.note||'';
   renderFormMeta(); $('#f-zone').value=r.zoneId||'';
   updateCalc(); showTab('new');

@@ -1,6 +1,6 @@
 /* Tips Tracker service worker — offline support.
    Network-first for the page (so updates arrive), cache fallback offline. */
-const CACHE = 'tipstracker-v1';
+const CACHE = 'tipstracker-v2';
 const ASSETS = ['./', 'index.html', 'manifest.json', 'icon-180.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
